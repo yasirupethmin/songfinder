@@ -1,0 +1,27 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Environments
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Agent / IDE directories
+.gemini/
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Ignore any generated zip files for distribution
+*.zip

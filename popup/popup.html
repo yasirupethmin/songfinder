@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SongFinder</title>
+    <link rel="stylesheet" href="popup.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div id="popup">
+        <!-- Logo -->
+        <div id="brand">
+            <svg id="logo" viewBox="0 0 24 24" fill="url(#grad)">
+                <defs>
+                    <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" style="stop-color:#7c3aed" />
+                        <stop offset="100%" style="stop-color:#06b6d4" />
+                    </linearGradient>
+                </defs>
+                <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55C7.79 13 6 14.79 6 17s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
+            </svg>
+            <span>SongFinder</span>
+        </div>
+
+        <!-- Current Song Card -->
+        <div id="song-card">
+            <div id="card-artwork-wrap">
+                <img id="card-artwork" src="" alt="" />
+                <div id="card-artwork-placeholder">
+                    <svg viewBox="0 0 24 24" fill="currentColor">
+                        <path
+                            d="M12 3v10.55c-.59-.34-1.27-.55-2-.55C7.79 13 6 14.79 6 17s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
+                    </svg>
+                </div>
+            </div>
+            <div id="card-info">
+                <p id="card-title">No song detected</p>
+                <p id="card-artist">Play a song in any tab</p>
+            </div>
+            <div id="card-source"></div>
+        </div>
+
+        <!-- Quick Search -->
+        <div id="quick-search">
+            <input type="text" id="q-input" placeholder="Search song lyrics..." />
+            <button id="q-btn">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                    <path
+                        d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
+                </svg>
+            </button>
+        </div>
+
+        <!-- Open Side Panel Button -->
+        <button id="open-panel-btn">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+                <path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z" />
+            </svg>
+            <span>Open Lyrics Panel</span>
+            <svg class="arrow" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
+            </svg>
+        </button>
+
+        <!-- Footer -->
+        <div id="footer">
+            <span>Lyrics powered by</span>
+            <a href="https://lrclib.net" target="_blank">LRCLIB</a>
+            <span>· 100% Free</span>
+        </div>
+    </div>
+
+    <script src="popup.js"></script>
+</body>
+
+</html>

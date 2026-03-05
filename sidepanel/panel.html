@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SongFinder – Lyrics</title>
+  <link rel="stylesheet" href="panel.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+  <div id="app">
+    <!-- Header -->
+    <header id="header">
+      <div id="song-info">
+        <div id="artwork-container">
+          <img id="artwork" src="" alt="" />
+          <div id="artwork-placeholder">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55C7.79 13 6 14.79 6 17s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
+            </svg>
+          </div>
+        </div>
+        <div id="song-details">
+          <h1 id="song-title">Waiting for music...</h1>
+          <p id="song-artist"></p>
+          <span id="song-source"></span>
+        </div>
+      </div>
+      <div id="progress-bar">
+        <div id="progress-fill"></div>
+      </div>
+      <div id="time-display">
+        <span id="time-current">0:00</span>
+        <span id="time-duration">0:00</span>
+      </div>
+    </header>
+
+    <!-- Sync Controls -->
+    <div id="sync-controls">
+      <!-- Tap to Sync -->
+      <button id="tap-sync-btn" title="Tap when you hear the highlighted lyric being sung">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path
+            d="M7.5 5.6L10 7 8.6 4.5 10 2 7.5 3.4 5 2l1.4 2.5L5 7zm12 9.8L17 14l1.4 2.5L17 19l2.5-1.4L22 19l-1.4-2.5L22 14zM22 2l-2.5 1.4L17 2l1.4 2.5L17 7l2.5-1.4L22 7l-1.4-2.5zm-7.63 5.29a.996.996 0 00-1.41 0L1.29 18.96a.996.996 0 000 1.41l2.34 2.34c.39.39 1.02.39 1.41 0L16.7 11.05a.996.996 0 000-1.41l-2.33-2.35z" />
+        </svg>
+        <span>Tap to Sync</span>
+      </button>
+
+      <!-- Fine-tune offset -->
+      <div id="offset-bar">
+        <button id="offset-minus" class="offset-btn" title="−0.5s">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M19 13H5v-2h14v2z" />
+          </svg>
+        </button>
+        <span id="offset-label" title="Click to reset">0.0s</span>
+        <button id="offset-plus" class="offset-btn" title="+0.5s">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Search Bar -->
+    <div id="search-container">
+      <div id="search-box">
+        <svg id="search-icon" viewBox="0 0 24 24" fill="currentColor">
+          <path
+            d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
+        </svg>
+        <input type="text" id="search-input" placeholder="Search lyrics manually..." />
+        <button id="search-btn" title="Search">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Lyrics Container -->
+    <div id="lyrics-container">
+      <!-- State: Detecting -->
+      <div id="state-detecting" class="state-view active">
+        <div class="state-icon pulse">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55C7.79 13 6 14.79 6 17s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
+          </svg>
+        </div>
+        <p class="state-text">Play a song and SongFinder<br />will detect it automatically</p>
+        <p class="state-hint">Or search manually above ↑</p>
+      </div>
+
+      <!-- State: Loading -->
+      <div id="state-loading" class="state-view">
+        <div class="state-icon spin">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path
+              d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z" />
+          </svg>
+        </div>
+        <p class="state-text">Searching for lyrics...</p>
+      </div>
+
+      <!-- State: No Lyrics -->
+      <div id="state-noresults" class="state-view">
+        <div class="state-icon">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path
+              d="M11 15h2v2h-2v-2zm0-8h2v6h-2V7zm.99-5C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z" />
+          </svg>
+        </div>
+        <p class="state-text">No lyrics found</p>
+        <p class="state-hint">Try searching with different keywords</p>
+      </div>
+
+      <!-- State: Lyrics -->
+      <div id="state-lyrics" class="state-view">
+        <div id="lyrics-scroll">
+          <div id="lyrics-lines"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="panel.js"></script>
+</body>
+
+</html>
