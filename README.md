@@ -22,7 +22,7 @@ SongFinder is compatible with all Chromium-based browsers (Chrome, Edge, Brave, 
 
 You can easily install the extension locally without using any web store:
 
-1. Go to the [Releases](https://github.com/Yasir/songfinder/releases) page on this repository.
+1. Go to the [Releases](https://github.com/yasirupethmin/songfinder/releases) page on this repository.
 2. Download the `Source code (zip)` file for the latest release.
 3. Extract the downloaded `.zip` file into a folder on your computer.
 
@@ -65,6 +65,12 @@ Once approved, you will be able to install SongFinder directly from:
 ## 🤝 Contributing
 
 Contributions are welcome! If you find a bug or want to suggest a new feature, please open an issue or submit a pull request.
+
+## 🙌 Acknowledgments
+
+This extension relies on the following incredible free services:
+* [**LRCLIB**](https://lrclib.net/) - A community-driven, open-source project that provides the synced lyrics. If you enjoy this extension, consider contributing lyrics to their database!
+* [**iTunes Search API**](https://affiliate.itunes.apple.com/resources/documentation/itunes-store-web-service-search-api/) - Used as a fallback to fetch high-quality album artwork for color theming.
 
 ## 📄 License
 
