@@ -6,7 +6,8 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "songfinder@yasir.xyz",
-      "strict_min_version": "109.0"
+      "strict_min_version": "109.0",
+      "data_collection_permissions": false
     }
   },
   "permissions": [
@@ -26,7 +27,8 @@
     "*://*/*"
   ],
   "background": {
-    "service_worker": "background/service-worker.js"
+    "service_worker": "background/service-worker.js",
+    "scripts": ["background/service-worker.js"]
   },
   "content_scripts": [
     {
@@ -49,6 +51,10 @@
   },
   "side_panel": {
     "default_path": "sidepanel/panel.html"
+  },
+  "sidebar_action": {
+    "default_panel": "sidepanel/panel.html",
+    "default_icon": "icons/icon16.png"
   },
   "icons": {
     "16": "icons/icon16.png",

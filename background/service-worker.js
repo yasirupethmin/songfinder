@@ -92,8 +92,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             break;
 
         case 'OPEN_SIDEPANEL':
-            if (msg.tabId) {
-                chrome.sidePanel.open({ tabId: msg.tabId });
+            if (msg.tabId && chrome.sidePanel) {
+                chrome.sidePanel.open({ tabId: msg.tabId }).catch(() => {});
             }
             break;
     }
@@ -469,4 +469,6 @@ function broadcastToExtension(message) {
 
 // ─── Side Panel Behavior ──────────────────────────────────────────
 
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => { });
+if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
+    chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => { });
+}
