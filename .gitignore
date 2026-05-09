@@ -23,5 +23,13 @@ Thumbs.db
 *.swp
 *.swo
 
+# Extension specific
+*.pem
+*.crx
+*.xpi
+
 # Ignore any generated zip files for distribution
 *.zip
+releases/
+dist/
+build/

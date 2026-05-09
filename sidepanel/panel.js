@@ -1,12 +1,6 @@
 /**
- * SongFinder – Side Panel (Lyrics Display + Sync Engine)
- * 
- * Sync modes:
- *  - Auto ⚡: duration-based offset for intros
- *  - Tap-to-Sync 🎯: click the line you're HEARING → perfect offset
- *  - Manual ±: fine-tune 0.5s steps
+ * SongFinder – Side Panel (Enhanced with Spicy Lyrics features)
  */
-
 (() => {
     'use strict';
 
@@ -31,18 +25,41 @@
     const stateLoading = document.getElementById('state-loading');
     const stateNoResults = document.getElementById('state-noresults');
     const stateLyrics = document.getElementById('state-lyrics');
+    const dynamicBgImg = document.getElementById('dynamic-bg-img');
+    const lyricsTypeBadge = document.getElementById('lyrics-type-badge');
+    const minimalModeBtn = document.getElementById('minimal-mode-btn');
 
     // ─── State ───────────────────────────────────────────────────
     let parsedLyrics = [];
     let currentLineIndex = -1;
     let isSynced = false;
     let syncOffset = 0;
-    let syncMode = 'none';       // 'none' | 'auto' | 'tap' | 'manual'
-    let tapSyncActive = false;   // Sync-mode: clicking a line sets offset
+    let syncMode = 'none';
+    let tapSyncActive = false;
     let currentSongInfo = null;
     let lastPlaybackTime = 0;
+    let minimalMode = false;
+
+    // Smart scroll state
+    let isUserScrolling = false;
+    let lastUserScrollTime = 0;
+    const USER_SCROLL_COOLDOWN = 800;
+    let lastAutoScrollLine = null;
 
     const OFFSET_STEP = 0.5;
+
+    // RTL detection regex
+    const RTL_REGEX = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB1D-\uFB4F\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+    function isRtl(text) {
+        if (!text) return false;
+        for (let i = 0; i < text.length; i++) {
+            const c = text[i];
+            if (/[\d\s,.;:?!()\[\]{}"'\\\/<>@#$%^&*_=+\-]/.test(c)) continue;
+            return RTL_REGEX.test(c);
+        }
+        return false;
+    }
 
     // ─── Init ────────────────────────────────────────────────────
     init();
@@ -63,6 +80,7 @@
                     updateSongInfo(msg.data);
                     showState('loading');
                     resetSync();
+                    updateLyricsTypeBadge('none');
                     break;
                 case 'LYRICS_LOADED':
                     handleLyricsLoaded(msg.data);
@@ -87,17 +105,17 @@
         offsetPlus.addEventListener('click', () => adjustOffset(OFFSET_STEP));
         offsetLabel.addEventListener('click', resetSync);
         tapSyncBtn.addEventListener('click', toggleTapSync);
+        minimalModeBtn.addEventListener('click', toggleMinimalMode);
 
-        // ── Visibility-change: re-fetch full state when panel becomes visible ──
-        // This fixes the bug where sync drifts after switching tabs and back.
+        // Smart scroll: detect user scrolling
+        lyricsScroll.addEventListener('wheel', onUserScroll);
+        lyricsScroll.addEventListener('touchmove', onUserScroll);
+
         document.addEventListener('visibilitychange', async () => {
             if (document.hidden) return;
             try {
                 const state = await chrome.runtime.sendMessage({ type: 'GET_STATE' });
-                if (state?.playback) {
-                    lastPlaybackTime = state.playback.currentTime;
-                    updatePlayback(state.playback);
-                }
+                if (state?.playback) { lastPlaybackTime = state.playback.currentTime; updatePlayback(state.playback); }
                 if (state?.offset !== undefined) {
                     syncOffset = state.offset;
                     if (syncOffset !== 0 && syncMode === 'none') syncMode = 'auto';
@@ -105,6 +123,31 @@
                 }
             } catch (e) { }
         });
+    }
+
+    // ─── Smart Scroll ────────────────────────────────────────────
+    function onUserScroll() {
+        isUserScrolling = true;
+        lastUserScrollTime = performance.now();
+        lyricsScroll.classList.add('user-scrolling');
+    }
+
+    function canAutoScroll() {
+        if (!isUserScrolling) return true;
+        const elapsed = performance.now() - lastUserScrollTime;
+        if (elapsed > USER_SCROLL_COOLDOWN) {
+            isUserScrolling = false;
+            lyricsScroll.classList.remove('user-scrolling');
+            return true;
+        }
+        return false;
+    }
+
+    // ─── Minimal Mode ────────────────────────────────────────────
+    function toggleMinimalMode() {
+        minimalMode = !minimalMode;
+        appEl.classList.toggle('minimal-mode', minimalMode);
+        minimalModeBtn.classList.toggle('active', minimalMode);
     }
 
     // ─── SYNC RESET ──────────────────────────────────────────────
@@ -117,20 +160,7 @@
         chrome.runtime.sendMessage({ type: 'SET_OFFSET', offset: 0 }).catch(() => { });
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // TAP-TO-SYNC
-    //
-    // Correct approach:
-    //   1. User clicks "Tap to Sync" → ALL lyric lines become clickable
-    //   2. User scrolls to find the line they're CURRENTLY HEARING
-    //   3. User clicks THAT line
-    //   4. offset = clickedLine.time - currentPlaybackTime
-    //   5. Lyrics are now perfectly synced
-    //
-    // This works for intros, outros, AND mid-song clips because
-    // the user picks the correct line themselves.
-    // ═══════════════════════════════════════════════════════════════
-
+    // ─── TAP-TO-SYNC ─────────────────────────────────────────────
     function toggleTapSync() {
         tapSyncActive = !tapSyncActive;
         updateTapSyncUI();
@@ -139,27 +169,16 @@
     function handleLyricLineClick(index) {
         if (!tapSyncActive) return;
         if (index < 0 || index >= parsedLyrics.length) return;
-
-        // The user says: "I am hearing line [index] RIGHT NOW"
-        // So: playbackTime + offset should equal this line's time
-        // offset = lineTime - playbackTime
         const lineTime = parsedLyrics[index].time;
         const newOffset = lineTime - lastPlaybackTime;
-
-        // Round to nearest 0.5s
         syncOffset = Math.round(newOffset * 2) / 2;
         syncMode = 'tap';
         tapSyncActive = false;
-
         updateTapSyncUI();
         updateOffsetDisplay();
         chrome.runtime.sendMessage({ type: 'SET_OFFSET', offset: syncOffset }).catch(() => { });
-
-        // Flash success
         tapSyncBtn.classList.add('synced');
         setTimeout(() => tapSyncBtn.classList.remove('synced'), 2000);
-
-        // Immediately re-sync display
         syncLyrics(lastPlaybackTime + syncOffset);
     }
 
@@ -198,6 +217,21 @@
         offsetLabel.className = cls;
     }
 
+    // ─── Lyrics Type Badge ────────────────────────────────────────
+    function updateLyricsTypeBadge(type) {
+        lyricsTypeBadge.className = '';
+        if (type === 'synced') {
+            lyricsTypeBadge.className = 'synced';
+            lyricsTypeBadge.textContent = '● Synced';
+        } else if (type === 'plain') {
+            lyricsTypeBadge.className = 'plain';
+            lyricsTypeBadge.textContent = '○ Plain';
+        } else {
+            lyricsTypeBadge.className = 'none';
+            lyricsTypeBadge.textContent = '';
+        }
+    }
+
     // ─── UI States ────────────────────────────────────────────────
     function showState(name) {
         [stateDetecting, stateLoading, stateNoResults, stateLyrics].forEach(el => el.classList.remove('active'));
@@ -212,7 +246,6 @@
         if (info.artwork) {
             setArtwork(info.artwork);
         } else {
-            // No artwork provided — try to fetch it
             fetchArtworkFallback(info.title, info.artist);
         }
     }
@@ -221,21 +254,31 @@
         artwork.crossOrigin = 'anonymous';
         artwork.src = url;
         artwork.classList.add('visible');
-        artwork.onload = () => extractAndApplyColors(artwork);
+        artwork.onload = () => {
+            extractAndApplyColors(artwork);
+            updateDynamicBackground(url);
+        };
         artwork.onerror = () => {
             artwork.classList.remove('visible');
             resetArtColors();
+            dynamicBgImg.classList.remove('visible');
         };
     }
 
+    // ─── Dynamic Blurred Background ──────────────────────────────
+    function updateDynamicBackground(url) {
+        const img = dynamicBgImg;
+        img.crossOrigin = 'anonymous';
+        img.classList.remove('visible');
+        img.src = url;
+        img.onload = () => img.classList.add('visible');
+    }
+
     async function fetchArtworkFallback(title, artist) {
-        // 1. Try iTunes Search API
         try {
             const q = `${artist || ''} ${title || ''}`.trim();
             if (q) {
-                const resp = await fetch(
-                    `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&limit=3`
-                );
+                const resp = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&limit=3`);
                 if (resp.ok) {
                     const data = await resp.json();
                     if (data.results?.length > 0) {
@@ -245,75 +288,50 @@
                 }
             }
         } catch (e) { }
-
-        // 2. Try YouTube thumbnail from current tab URL
         try {
             const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
             if (tab?.url) {
                 const url = new URL(tab.url);
                 let videoId = null;
-                if (url.hostname.includes('youtube.com')) {
-                    videoId = url.searchParams.get('v');
-                } else if (url.hostname.includes('youtu.be')) {
-                    videoId = url.pathname.slice(1);
-                }
-                if (videoId) {
-                    setArtwork(`https://img.youtube.com/vi/${videoId}/hqdefault.jpg`);
-                    return;
-                }
+                if (url.hostname.includes('youtube.com')) videoId = url.searchParams.get('v');
+                else if (url.hostname.includes('youtu.be')) videoId = url.pathname.slice(1);
+                if (videoId) { setArtwork(`https://img.youtube.com/vi/${videoId}/hqdefault.jpg`); return; }
             }
         } catch (e) { }
-
-        // 3. No artwork found
         artwork.classList.remove('visible');
         resetArtColors();
     }
 
     // ─── Cover Art Color Extraction ──────────────────────────────
-
     function extractAndApplyColors(img) {
         try {
             const canvas = document.createElement('canvas');
             const ctx = canvas.getContext('2d', { willReadFrequently: true });
-            const size = 64; // down-sample for speed
-            canvas.width = size;
-            canvas.height = size;
+            const size = 64;
+            canvas.width = size; canvas.height = size;
             ctx.drawImage(img, 0, 0, size, size);
             const data = ctx.getImageData(0, 0, size, size).data;
-
-            // Collect saturated, non-dark/non-white pixels
             const buckets = [];
-            for (let i = 0; i < data.length; i += 16) { // sample every 4th pixel
+            for (let i = 0; i < data.length; i += 16) {
                 const r = data[i], g = data[i + 1], b = data[i + 2];
                 const max = Math.max(r, g, b), min = Math.min(r, g, b);
                 const lum = (r * 0.299 + g * 0.587 + b * 0.114);
                 const sat = max === 0 ? 0 : (max - min) / max;
-                // Skip very dark, very bright, or very desaturated
                 if (lum < 30 || lum > 240 || sat < 0.15) continue;
                 buckets.push([r, g, b]);
             }
-
             if (buckets.length < 5) { resetArtColors(); return; }
-
-            // Simple k-means with k=2 to find two dominant colors
             const [c1, c2] = kMeans2(buckets);
-
-            // Ensure c1 is the more vibrant one
             const vib1 = colorVibrance(c1), vib2 = colorVibrance(c2);
             const primary = vib1 >= vib2 ? c1 : c2;
             const secondary = vib1 >= vib2 ? c2 : c1;
-
-            // Build a lighter tint of primary
             const light = primary.map(v => Math.min(255, v + 80));
-
             appEl.style.setProperty('--art-primary', `rgb(${primary.join(',')})`);
             appEl.style.setProperty('--art-secondary', `rgb(${secondary.join(',')})`);
             appEl.style.setProperty('--art-light', `rgb(${light.join(',')})`);
             appEl.style.setProperty('--art-primary-alpha', `rgba(${primary.join(',')},0.25)`);
             appEl.style.setProperty('--art-secondary-alpha', `rgba(${secondary.join(',')},0.18)`);
-        } catch (e) {
-            resetArtColors();
-        }
+        } catch (e) { resetArtColors(); }
     }
 
     function resetArtColors() {
@@ -330,34 +348,20 @@
     }
 
     function kMeans2(pixels) {
-        // Pick two initial centroids far apart
-        let c1 = pixels[0];
-        let maxDist = 0;
-        let c2 = pixels[1];
-        for (const p of pixels) {
-            const d = colorDist(c1, p);
-            if (d > maxDist) { maxDist = d; c2 = p; }
-        }
-
+        let c1 = pixels[0], maxDist = 0, c2 = pixels[1];
+        for (const p of pixels) { const d = colorDist(c1, p); if (d > maxDist) { maxDist = d; c2 = p; } }
         for (let iter = 0; iter < 8; iter++) {
             const g1 = [], g2 = [];
-            for (const p of pixels) {
-                if (colorDist(p, c1) <= colorDist(p, c2)) g1.push(p);
-                else g2.push(p);
-            }
+            for (const p of pixels) { if (colorDist(p, c1) <= colorDist(p, c2)) g1.push(p); else g2.push(p); }
             if (g1.length > 0) c1 = centroid(g1);
             if (g2.length > 0) c2 = centroid(g2);
         }
         return [c1.map(Math.round), c2.map(Math.round)];
     }
 
-    function colorDist(a, b) {
-        return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
-    }
-
+    function colorDist(a, b) { return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2; }
     function centroid(group) {
-        const len = group.length;
-        const sum = [0, 0, 0];
+        const len = group.length, sum = [0, 0, 0];
         for (const p of group) { sum[0] += p[0]; sum[1] += p[1]; sum[2] += p[2]; }
         return [sum[0] / len, sum[1] / len, sum[2] / len];
     }
@@ -367,6 +371,7 @@
         if (!lyrics || !lyrics.found) {
             if (currentSongInfo && !lyrics?._autoRetried) { autoRetrySearch(); return; }
             showState('noresults');
+            updateLyricsTypeBadge('none');
             return;
         }
         if (lyrics.syncedLyrics) {
@@ -374,31 +379,26 @@
             isSynced = true;
             renderSyncedLyrics();
             showState('lyrics');
+            updateLyricsTypeBadge('synced');
         } else if (lyrics.plainLyrics) {
             isSynced = false;
             renderPlainLyrics(lyrics.plainLyrics);
             showState('lyrics');
+            updateLyricsTypeBadge('plain');
         } else {
             if (currentSongInfo && !lyrics?._autoRetried) { autoRetrySearch(); return; }
             showState('noresults');
+            updateLyricsTypeBadge('none');
         }
     }
 
-    /**
-     * Smarter auto-retry: extract English/numeric words only,
-     * try first 2 words, handle dash-separated titles.
-     */
     async function autoRetrySearch() {
         if (!currentSongInfo) return;
         showState('loading');
         songArtist.textContent = 'Auto-retrying search...';
-
         const rawTitle = currentSongInfo.title || '';
         const artist = currentSongInfo.artist || '';
-
-        // Build a list of queries to try in order
         const queries = buildSmartQueries(rawTitle, artist);
-
         for (const q of queries) {
             try {
                 const result = await chrome.runtime.sendMessage({ type: 'MANUAL_SEARCH', query: q });
@@ -411,114 +411,53 @@
                 }
             } catch (e) { }
         }
-
-        // All queries failed
         songArtist.textContent = artist;
         showState('noresults');
     }
 
-    /**
-     * Build smart search queries following these exact rules:
-     * 1. Only use English/numeric words (ignore other scripts)
-     * 2. If there's a dash: combine both sides first (most specific),
-     *    then try before-dash, then after-dash as fallbacks
-     * 3. If no dash: search the first 2 English words
-     * 4. Never let a single generic word be the FIRST query
-     */
     function buildSmartQueries(title, artist) {
         const queries = [];
-
-        // Extract only English/numeric words (2+ chars), skip noise words
         const noiseWords = new Set(['official', 'video', 'audio', 'music', 'lyrics', 'lyric',
             'live', 'remix', 'hd', 'hq', 'mv', 'visualizer', 'vevo', 'full', 'version',
             'remastered', 'original', 'extended', 'edit', 'radio', 'explicit']);
-
         const englishOnly = (str) =>
-            (str.match(/[a-zA-Z0-9']+/g) || [])
-                .filter(w => w.length > 1 && !noiseWords.has(w.toLowerCase()));
-
-        // Clean parenthetical/bracket noise first
-        const cleaned = title
-            .replace(/[\(\[].*?[\)\]]/g, '')
-            .replace(/\|.*$/g, '')
-            .trim();
-
-        // Check for separator: -, –, —, · (middle dot used by YouTube)
+            (str.match(/[a-zA-Z0-9']+/g) || []).filter(w => w.length > 1 && !noiseWords.has(w.toLowerCase()));
+        const cleaned = title.replace(/[\(\[].*?[\)\]]/g, '').replace(/\|.*$/g, '').trim();
         const dashMatch = cleaned.match(/^(.+?)\s*[-–—·]\s*(.+)$/);
-
         if (dashMatch) {
             const wordsBefore = englishOnly(dashMatch[1].trim());
             const wordsAfter = englishOnly(dashMatch[2].trim());
-
-            // BEST: Combine both sides → most specific query (e.g. "Eminem Lose Yourself")
             const combined = [...wordsBefore.slice(0, 2), ...wordsAfter.slice(0, 2)];
-            if (combined.length >= 2) {
-                queries.push(combined.join(' '));
-            }
-
-            // Then try before-dash (first 2 words)
-            if (wordsBefore.length >= 2) {
-                queries.push(wordsBefore.slice(0, 2).join(' '));
-            }
-
-            // Then try after-dash (first 2 words)
-            if (wordsAfter.length >= 2) {
-                queries.push(wordsAfter.slice(0, 2).join(' '));
-            }
-
-            // Last resort: single words (only if nothing else worked)
+            if (combined.length >= 2) queries.push(combined.join(' '));
+            if (wordsBefore.length >= 2) queries.push(wordsBefore.slice(0, 2).join(' '));
+            if (wordsAfter.length >= 2) queries.push(wordsAfter.slice(0, 2).join(' '));
             if (queries.length === 0) {
                 if (wordsBefore.length === 1) queries.push(wordsBefore[0]);
                 if (wordsAfter.length === 1) queries.push(wordsAfter[0]);
             }
         } else {
-            // No dash — just extract first 2 English words
             const words = englishOnly(cleaned);
-            if (words.length >= 2) {
-                queries.push(words.slice(0, 2).join(' '));
-            } else if (words.length === 1) {
-                queries.push(words[0]);
-            }
+            if (words.length >= 2) queries.push(words.slice(0, 2).join(' '));
+            else if (words.length === 1) queries.push(words[0]);
         }
-
-        // If we have artist info, add one artist-combined query at the top
-        // but ONLY if we have song words to combine with
         if (artist && queries.length > 0) {
-            const cleanArtist = artist
-                .replace(/@\S+/g, '')
-                .replace(/\|/g, ' ')
-                .replace(/\s+/g, ' ')
-                .trim();
+            const cleanArtist = artist.replace(/@\S+/g, '').replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
             const songWords = englishOnly(cleaned);
             if (songWords.length >= 1) {
                 const artistWords = englishOnly(cleanArtist);
-                // Don't duplicate if artist words are already in the first query
                 const first = queries[0].toLowerCase();
                 const artistStr = artistWords.join(' ').toLowerCase();
-                if (artistStr && !first.includes(artistStr)) {
-                    queries.unshift(`${cleanArtist} ${songWords.slice(0, 2).join(' ')}`);
-                }
+                if (artistStr && !first.includes(artistStr)) queries.unshift(`${cleanArtist} ${songWords.slice(0, 2).join(' ')}`);
             }
         }
-
-        // Fallback: try words from artist field itself (handles swapped title/artist)
         if (artist) {
-            const cleanArtist = artist
-                .replace(/@\S+/g, '')
-                .replace(/[\(\[].*?[\)\]]/g, '')
-                .replace(/\|/g, ' ')
-                .replace(/\s+/g, ' ')
-                .trim();
+            const cleanArtist = artist.replace(/@\S+/g, '').replace(/[\(\[].*?[\)\]]/g, '').replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
             const artistOnlyWords = englishOnly(cleanArtist);
             if (artistOnlyWords.length >= 2) {
                 const fallback = artistOnlyWords.slice(0, 2).join(' ');
-                if (!queries.includes(fallback)) {
-                    queries.push(fallback);
-                }
+                if (!queries.includes(fallback)) queries.push(fallback);
             }
         }
-
-        // Deduplicate
         return [...new Set(queries)].filter(q => q.length > 0);
     }
 
@@ -538,26 +477,35 @@
     function renderSyncedLyrics() {
         lyricsLines.innerHTML = '';
         currentLineIndex = -1;
+        lastAutoScrollLine = null;
 
         parsedLyrics.forEach((line, i) => {
             const el = document.createElement('div');
             el.classList.add('lyric-line');
             el.dataset.index = i;
 
-            if (!line.text || line.text === '♪' || line.text === '...') {
+            const isInstrumental = !line.text || line.text === '♪' || line.text === '...';
+
+            if (isInstrumental) {
                 el.classList.add('instrumental');
-                el.textContent = '';
+                // Animated dots instead of text
+                const dotGroup = document.createElement('div');
+                dotGroup.classList.add('dot-group');
+                for (let d = 0; d < 3; d++) {
+                    const dot = document.createElement('div');
+                    dot.classList.add('dot');
+                    dotGroup.appendChild(dot);
+                }
+                el.appendChild(dotGroup);
             } else {
                 el.textContent = line.text;
+                // RTL detection
+                if (isRtl(line.text)) {
+                    el.classList.add('rtl');
+                }
             }
 
-            // THIS IS THE KEY: clicking a line in tap-sync mode sets the offset
-            el.addEventListener('click', () => {
-                if (tapSyncActive) {
-                    handleLyricLineClick(i);
-                }
-            });
-
+            el.addEventListener('click', () => { if (tapSyncActive) handleLyricLineClick(i); });
             lyricsLines.appendChild(el);
         });
     }
@@ -567,6 +515,8 @@
         const el = document.createElement('div');
         el.classList.add('plain-lyrics');
         el.textContent = text;
+        // RTL for plain lyrics
+        if (isRtl(text)) el.style.direction = 'rtl';
         lyricsLines.appendChild(el);
     }
 
@@ -579,26 +529,45 @@
         if (isSynced && parsedLyrics.length > 0) syncLyrics(currentTime + syncOffset);
     }
 
-    // ─── Sync Engine ──────────────────────────────────────────────
+    // ─── Sync Engine (Enhanced with gradient animation) ──────────
     function syncLyrics(adjustedTime) {
         let idx = -1;
         for (let i = parsedLyrics.length - 1; i >= 0; i--) {
             if (adjustedTime >= parsedLyrics[i].time - 0.2) { idx = i; break; }
         }
         if (idx !== currentLineIndex) highlightLine(idx);
+
+        // Animate gradient position on active line
+        if (idx >= 0 && idx < parsedLyrics.length) {
+            const lineStart = parsedLyrics[idx].time;
+            const lineEnd = (idx + 1 < parsedLyrics.length) ? parsedLyrics[idx + 1].time : lineStart + 5;
+            const lineDuration = lineEnd - lineStart;
+            const elapsed = adjustedTime - lineStart;
+            const progress = Math.min(Math.max(elapsed / lineDuration, 0), 1);
+            // Map progress 0→1 to gradient-position -20%→120%
+            const gradientPos = -20 + (progress * 140);
+            const activeEl = lyricsLines.querySelector('.lyric-line.active');
+            if (activeEl && !activeEl.classList.contains('instrumental')) {
+                activeEl.style.setProperty('--gradient-position', `${gradientPos}%`);
+            }
+        }
     }
 
     function highlightLine(index) {
         const allLines = lyricsLines.querySelectorAll('.lyric-line');
         allLines.forEach((el, i) => {
             el.classList.remove('active', 'past');
+            el.style.removeProperty('--gradient-position');
             if (i < index) el.classList.add('past');
         });
+
         if (index >= 0 && index < allLines.length) {
             const el = allLines[index];
             el.classList.add('active');
-            // Don't auto-scroll when user is in tap-sync mode (they're scrolling manually)
-            if (!tapSyncActive) {
+
+            // Smart auto-scroll
+            if (!tapSyncActive && canAutoScroll() && lastAutoScrollLine !== el) {
+                lastAutoScrollLine = el;
                 const scrollTo = el.offsetTop - lyricsScroll.clientHeight / 3 + el.offsetHeight / 2;
                 lyricsScroll.scrollTo({ top: Math.max(0, scrollTo), behavior: 'smooth' });
             }
